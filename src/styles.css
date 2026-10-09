@@ -262,3 +262,169 @@ button,input{font:inherit} button,a{-webkit-tap-highlight-color:transparent} but
   .dashboard-app.sidebar-collapsed .dashboard-nav .nav-item{justify-content:flex-start;padding:0 12px}
   .dashboard-app.sidebar-collapsed .sidebar-profile{grid-template-columns:38px 1fr auto;justify-items:stretch;padding:14px 10px 4px}
 }
+
+
+/* Compact public auth viewport */
+@media (min-width:1041px) {
+  .app{
+    height:100dvh;
+    min-height:100dvh;
+    overflow:hidden
+  }
+
+  .topbar{
+    height:72px;
+    padding:14px 40px
+  }
+
+  .auth-layout{
+    min-height:calc(100dvh - 72px);
+    height:calc(100dvh - 72px);
+    padding:8px 40px 16px
+  }
+
+  .hero-panel{
+    padding:20px 6vw 20px 2vw
+  }
+
+  .hero-copy h1{
+    max-width:610px;
+    font-size:clamp(2.55rem,4.2vw,4.5rem);
+    line-height:1
+  }
+
+  .hero-description{
+    margin:18px 0 20px;
+    font-size:.96rem;
+    line-height:1.55
+  }
+
+  .feature-grid{
+    gap:8px;
+    max-width:560px
+  }
+
+  .mini-card{
+    gap:11px;
+    padding:10px 13px;
+    border-radius:14px
+  }
+
+  .mini-icon{
+    width:36px;
+    height:36px;
+    border-radius:10px
+  }
+
+  .mini-card strong{
+    font-size:.86rem
+  }
+
+  .mini-card span{
+    font-size:.75rem
+  }
+
+  .form-panel{
+    padding:8px 0;
+    min-height:0
+  }
+
+  .login-card{
+    width:min(100%,540px);
+    padding:28px 34px;
+    border-radius:22px
+  }
+
+  .login-heading h2{
+    font-size:1.7rem
+  }
+
+  .login-heading p{
+    margin:7px 0 18px;
+    line-height:1.45
+  }
+
+  .eyebrow{
+    margin-bottom:11px
+  }
+
+  .field-label{
+    margin-bottom:6px
+  }
+
+  .label-row{
+    margin-top:13px
+  }
+
+  .input-shell{
+    min-height:46px
+  }
+
+  .login-options-stack{
+    margin-top:14px
+  }
+
+  .primary-button{
+    min-height:47px
+  }
+
+  .form-panel footer{
+    margin-top:9px
+  }
+}
+
+@media (min-width:1041px) and (max-height:760px) {
+  .topbar{
+    height:62px;
+    padding-top:9px;
+    padding-bottom:9px
+  }
+
+  .auth-layout{
+    height:calc(100dvh - 62px);
+    min-height:calc(100dvh - 62px);
+    padding-top:4px;
+    padding-bottom:8px
+  }
+
+  .hero-copy h1{
+    font-size:clamp(2.25rem,3.7vw,3.75rem)
+  }
+
+  .hero-description{
+    margin:12px 0 14px;
+    font-size:.9rem
+  }
+
+  .feature-grid{
+    gap:6px
+  }
+
+  .mini-card{
+    padding:8px 11px
+  }
+
+  .login-card{
+    padding:22px 30px
+  }
+
+  .login-heading p{
+    margin-bottom:13px
+  }
+
+  .auth-mode-selector{
+    margin-bottom:12px
+  }
+
+  .form-panel footer{
+    display:none
+  }
+}
+
+@media (max-width:1040px) {
+  .app{
+    min-height:100dvh;
+    overflow-x:hidden;
+    overflow-y:auto
+  }
+}
