@@ -8,17 +8,21 @@ import {
 } from "lucide-react";
 import {
   getNexaAuthErrorMessage,
+  onNexaPasswordRecovery,
+  requestNexaPasswordReset,
   restoreNexaSession,
   signInNexa,
   signOutNexa,
   signUpNexa,
+  updateNexaPassword,
+  validateEmailAddress,
   validateSignInCredentials,
   validateSignUpCredentials,
   type NexaCredentialErrors
 } from "./lib/auth";
 
 type Errors = NexaCredentialErrors;
-type AuthMode = "sign_in" | "sign_up";
+type AuthMode = "sign_in" | "sign_up" | "forgot_password" | "change_password";
 type PageKey = "dashboard" | "leads" | "contacts" | "companies" | "deals" | "tasks";
 type AccountType = "owner_admin" | "company_admin" | "user";
 type AccessScope = "platform" | "organization" | "assigned";
@@ -30,8 +34,6 @@ type AccountConfig = {
   title: string;
   role: string;
   scope: AccessScope;
-  email: string;
-  password: string;
   workspace: string;
   description: string;
   initials: string;
@@ -51,8 +53,6 @@ const ACCOUNT_CONFIG: Record<AccountType, AccountConfig> = {
     title: "NexaCRM Owner Admin",
     role: "Platform Owner Admin",
     scope: "platform",
-    email: "owner@nexacrm.com",
-    password: "Owner@12345",
     workspace: "NexaCRM Platform Console",
     description: "Owns the CRM SaaS platform and manages customer organizations, platform users, security and subscription operations.",
     initials: "NO"
@@ -63,8 +63,6 @@ const ACCOUNT_CONFIG: Record<AccountType, AccountConfig> = {
     title: "Company Administrator",
     role: "Organization Admin",
     scope: "organization",
-    email: "admin@northstar.in",
-    password: "Admin@12345",
     workspace: "Northstar Labs",
     description: "Administers one customer organization, its users, roles, CRM records, workflows, reports and security settings.",
     initials: "NA"
@@ -75,8 +73,6 @@ const ACCOUNT_CONFIG: Record<AccountType, AccountConfig> = {
     title: "CRM Team User",
     role: "Sales Executive",
     scope: "assigned",
-    email: "rahul@northstar.in",
-    password: "User@12345",
     workspace: "Northstar Labs",
     description: "Works on assigned leads, deals, activities and follow-ups using permissions granted by the company administrator.",
     initials: "RS"
@@ -84,16 +80,16 @@ const ACCOUNT_CONFIG: Record<AccountType, AccountConfig> = {
 };
 
 export default function App() {
-  const [dark, setDark] = useState(true);
+  const [dark, setDark] = useState(false);
   const [accountType, setAccountType] = useState<AccountType>("company_admin");
   const [businessModel, setBusinessModel] = useState<BusinessModel>("hybrid");
   const account = ACCOUNT_CONFIG[accountType];
   const [authMode, setAuthMode] = useState<AuthMode>("sign_in");
   const [showPassword, setShowPassword] = useState(false);
-  const [remember, setRemember] = useState(true);
+  const [remember, setRemember] = useState(() => Boolean(localStorage.getItem("nexacrm.rememberedEmail")));
   const [trustDevice, setTrustDevice] = useState(false);
   const [fullName, setFullName] = useState("");
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(() => localStorage.getItem("nexacrm.rememberedEmail") ?? "");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [errors, setErrors] = useState<Errors>({});
@@ -108,34 +104,41 @@ export default function App() {
 
   useEffect(() => {
     let active = true;
+    const recoveryUrl =
+      window.location.hash.includes("type=recovery") ||
+      window.location.search.includes("type=recovery");
 
-    restoreNexaSession()
-      .then(context => {
-        if (!active || !context) return;
-        setEmail(context.email);
-        setAccountType(context.accountType);
-        setBusinessModel(context.businessModel);
-        setSignedIn(true);
-      })
-      .catch(error => {
-        console.error("Unable to restore Supabase session:", error);
-      });
+    const unsubscribeRecovery = onNexaPasswordRecovery(() => {
+      if (!active) return;
+      setAuthMode("change_password");
+      setAuthError("");
+      setAuthSuccess("");
+      setPassword("");
+      setConfirmPassword("");
+      setSignedIn(false);
+    });
+
+    if (recoveryUrl) {
+      setAuthMode("change_password");
+    } else {
+      restoreNexaSession()
+        .then(context => {
+          if (!active || !context) return;
+          setEmail(context.email);
+          setAccountType(context.accountType);
+          setBusinessModel(context.businessModel);
+          setSignedIn(true);
+        })
+        .catch(error => {
+          console.error("Unable to restore Supabase session:", error);
+        });
+    }
 
     return () => {
       active = false;
+      unsubscribeRecovery();
     };
   }, []);
-
-  function chooseAccount(next: AccountType) {
-    setAccountType(next);
-    setEmail("");
-    setPassword("");
-    setConfirmPassword("");
-    setErrors({});
-    setAuthError("");
-    setAuthSuccess("");
-    setOtp("");
-  }
 
   function switchAuthMode(next: AuthMode) {
     setAuthMode(next);
@@ -147,14 +150,30 @@ export default function App() {
     setShowPassword(false);
   }
 
+  function handleRememberChange(checked: boolean) {
+    setRemember(checked);
+    if (!checked) {
+      localStorage.removeItem("nexacrm.rememberedEmail");
+    }
+  }
+
   function validate() {
     const next =
       authMode === "sign_in"
         ? validateSignInCredentials(email, password)
-        : validateSignUpCredentials(fullName, email, password, confirmPassword);
+        : authMode === "sign_up"
+          ? validateSignUpCredentials(fullName, email, password, confirmPassword)
+          : authMode === "forgot_password"
+            ? validateEmailAddress(email)
+            : validateSignUpCredentials("Password reset", "reset@nexacrm.local", password, confirmPassword);
 
-    setErrors(next);
-    return Object.keys(next).length === 0;
+    const visibleErrors =
+      authMode === "change_password"
+        ? { password: next.password, confirmPassword: next.confirmPassword }
+        : next;
+
+    setErrors(visibleErrors);
+    return Object.values(visibleErrors).every(value => !value);
   }
 
   async function submit(event: FormEvent) {
@@ -177,15 +196,42 @@ export default function App() {
         setEmail(result.email);
         setPassword("");
         setConfirmPassword("");
+        setFullName("");
+        setAuthMode("sign_in");
         setAuthSuccess(
           result.emailConfirmationRequired
-            ? "Account created. Check your email to confirm your address. After confirmation, a NexaCRM administrator must assign your organization and role before you can sign in."
-            : "Account created successfully. A NexaCRM administrator must assign your organization and role before you can sign in."
+            ? "Account created. Check your email to confirm your address, then sign in."
+            : "Account created successfully. You can now sign in."
         );
         return;
       }
 
+      if (authMode === "forgot_password") {
+        const normalizedEmail = await requestNexaPasswordReset(email);
+        setEmail(normalizedEmail);
+        setAuthSuccess("Password reset link sent. Check your email and open the link to choose a new password.");
+        return;
+      }
+
+      if (authMode === "change_password") {
+        await updateNexaPassword(password, confirmPassword);
+        setPassword("");
+        setConfirmPassword("");
+        setAuthMode("sign_in");
+        setAuthSuccess("Password updated successfully. Sign in with your new password.");
+        window.history.replaceState({}, document.title, window.location.pathname);
+        return;
+      }
+
       const context = await signInNexa(email.trim(), password);
+      const normalizedEmail = context.email.trim().toLowerCase();
+
+      if (remember) {
+        localStorage.setItem("nexacrm.rememberedEmail", normalizedEmail);
+      } else {
+        localStorage.removeItem("nexacrm.rememberedEmail");
+      }
+
       setEmail(context.email);
       setAccountType(context.accountType);
       setBusinessModel(context.businessModel);
@@ -197,7 +243,11 @@ export default function App() {
           error,
           authMode === "sign_up"
             ? "Unable to create your NexaCRM account."
-            : "Unable to sign in to NexaCRM."
+            : authMode === "forgot_password"
+              ? "Unable to send the password reset email."
+              : authMode === "change_password"
+                ? "Unable to update your password."
+                : "Unable to sign in to NexaCRM."
         )
       );
     } finally {
@@ -215,7 +265,7 @@ export default function App() {
         businessModel={businessModel}
         setBusinessModel={setBusinessModel}
         onToggleTheme={() => setDark(v => !v)}
-        onLogout={() => { void signOutNexa().finally(() => { setSignedIn(false); setOtp(""); setPassword(""); }); }}
+        onLogout={() => { void signOutNexa().finally(() => { setSignedIn(false); setOtp(""); setPassword(""); if (!remember) setEmail(""); }); }}
       />
     );
   }
@@ -239,17 +289,10 @@ export default function App() {
         <aside className="hero-panel">
           <div className="hero-copy">
             <span className="eyebrow"><ShieldCheck size={16} /> Multi-tenant CRM access</span>
-            <h1>One CRM,<span> three access levels.</span></h1>
+            <h1>One CRM,<span> built around every customer relationship.</span></h1>
             <p className="hero-description">
-              NexaCRM separates platform ownership, customer-company administration and day-to-day user access so every person sees only the scope their role permits.
+              Manage leads, contacts, companies, deals and follow-ups from one focused workspace while NexaCRM keeps access and tenant data securely separated.
             </p>
-            <div className="access-model glass">
-              <AccessModelStep title="NexaCRM Owner Admin" text="Platform / all organizations" icon={<Shield size={19}/>} />
-              <ArrowRight size={16}/>
-              <AccessModelStep title="Company Admin" text="One organization / all permitted CRM data" icon={<Building2 size={19}/>} />
-              <ArrowRight size={16}/>
-              <AccessModelStep title="Normal User" text="Assigned records / granted permissions" icon={<UsersRound size={19}/>} />
-            </div>
             <div className="feature-grid role-feature-grid">
               <article className="mini-card glass"><div className="mini-icon"><Building2 size={20}/></div><div><strong>Tenant isolation</strong><span>Customer-company data stays separated by organization.</span></div></article>
               <article className="mini-card glass"><div className="mini-icon"><UserCog size={20}/></div><div><strong>RBAC + record scope</strong><span>Role permissions and record ownership are enforced independently.</span></div></article>
@@ -260,52 +303,55 @@ export default function App() {
 
         <section className="form-panel role-form-panel">
           <div className="login-card role-login-card">
-            <div className="auth-mode-selector" aria-label="Authentication mode">
-              <button
-                type="button"
-                className={authMode === "sign_in" ? "auth-mode-button active" : "auth-mode-button"}
-                onClick={() => switchAuthMode("sign_in")}
-              >
-                Sign in
-              </button>
-              <button
-                type="button"
-                className={authMode === "sign_up" ? "auth-mode-button active" : "auth-mode-button"}
-                onClick={() => switchAuthMode("sign_up")}
-              >
-                Sign up
-              </button>
-            </div>
+            {authMode !== "forgot_password" && authMode !== "change_password" && (
+              <div className="auth-mode-selector compact" aria-label="Authentication mode">
+                <button
+                  type="button"
+                  className={authMode === "sign_in" ? "auth-mode-button active" : "auth-mode-button"}
+                  onClick={() => switchAuthMode("sign_in")}
+                >
+                  Sign in
+                </button>
+                <button
+                  type="button"
+                  className={authMode === "sign_up" ? "auth-mode-button active" : "auth-mode-button"}
+                  onClick={() => switchAuthMode("sign_up")}
+                >
+                  Sign up
+                </button>
+              </div>
+            )}
 
             <div className="login-heading">
               <span className="mobile-logo"><span className="brand-mark"><Sparkles size={18}/></span>NexaCRM</span>
-              <span className="eyebrow"><LockKeyhole size={15}/>{authMode === "sign_in" ? "Secure access" : "Create account"}</span>
-              <h2>{authMode === "sign_in" ? account.title : "Create your NexaCRM account"}</h2>
-              <p>
-                {authMode === "sign_in"
-                  ? account.description
-                  : "Create your secure NexaCRM identity. Organization membership and CRM role are assigned separately by an administrator."}
-              </p>
+              <span className="eyebrow"><LockKeyhole size={15}/>{
+                authMode === "sign_up"
+                  ? "Create account"
+                  : authMode === "forgot_password"
+                    ? "Account recovery"
+                    : authMode === "change_password"
+                      ? "Choose new password"
+                      : "Secure access"
+              }</span>
+              <h2>{
+                authMode === "sign_up"
+                  ? "Create your NexaCRM account"
+                  : authMode === "forgot_password"
+                    ? "Forgot your password?"
+                    : authMode === "change_password"
+                      ? "Set a new password"
+                      : "Welcome back"
+              }</h2>
+              <p>{
+                authMode === "sign_up"
+                  ? "Create your secure NexaCRM identity."
+                  : authMode === "forgot_password"
+                    ? "Enter your account email and we’ll send you a secure reset link."
+                    : authMode === "change_password"
+                      ? "Choose a strong new password for your NexaCRM account."
+                      : "Sign in with your NexaCRM email and password."
+              }</p>
             </div>
-
-            {authMode === "sign_in" && <>
-              <div className="account-type-selector" aria-label="Choose login type">
-                {(Object.keys(ACCOUNT_CONFIG) as AccountType[]).map(type => {
-                  const item = ACCOUNT_CONFIG[type];
-                  return <button key={type} type="button" className={accountType === type ? "account-type active" : "account-type"} onClick={() => chooseAccount(type)}>
-                    <span className="account-type-icon">{type === "owner_admin" ? <Shield size={17}/> : type === "company_admin" ? <Building2 size={17}/> : <UsersRound size={17}/>}</span>
-                    <span><strong>{item.shortLabel}</strong><small>{item.role}</small></span>
-                    {accountType === type && <CheckCircle2 size={16}/>}
-                  </button>;
-                })}
-              </div>
-
-              <div className="login-context-grid">
-                <div className="login-context-card"><Building2 size={17}/><div><span>Access scope</span><strong>{account.scope === "platform" ? "All customer organizations" : account.workspace}</strong></div><BadgeCheck size={15}/></div>
-                <div className="login-context-card"><UserCog size={17}/><div><span>Role</span><strong>{account.role}</strong></div><BadgeCheck size={15}/></div>
-                {account.scope !== "platform" && <div className="login-context-card"><BriefcaseBusiness size={17}/><div><span>Business model</span><strong>{BUSINESS_MODEL_META[businessModel].label}</strong></div><BadgeCheck size={15}/></div>}
-              </div>
-            </>}
 
             <form onSubmit={submit} noValidate>
               {authMode === "sign_up" && <>
@@ -328,28 +374,62 @@ export default function App() {
                 {errors.fullName && <p className="field-error">{errors.fullName}</p>}
               </>}
 
-              <label className="field-label" htmlFor="email">Work email</label>
-              <div className={errors.email ? "input-shell invalid" : "input-shell"}>
-                <Mail size={18}/>
-                <input id="email" type="email" autoComplete="email" value={email} onChange={e => { setEmail(e.target.value); setErrors(x => ({...x,email:undefined})); setAuthError(""); }} placeholder="you@company.com"/>
-              </div>
-              {errors.email && <p className="field-error">{errors.email}</p>}
+              {authMode !== "change_password" && <>
+                <label className="field-label" htmlFor="email">Work email</label>
+                <div className={errors.email ? "input-shell invalid" : "input-shell"}>
+                  <Mail size={18}/>
+                  <input
+                    id="email"
+                    type="email"
+                    autoComplete="email"
+                    value={email}
+                    onChange={e => {
+                      setEmail(e.target.value);
+                      setErrors(x => ({...x,email:undefined}));
+                      setAuthError("");
+                    }}
+                    placeholder="you@company.com"
+                  />
+                </div>
+                {errors.email && <p className="field-error">{errors.email}</p>}
+              </>}
 
-              <div className="label-row">
-                <label className="field-label" htmlFor="password">Password</label>
-                {authMode === "sign_in" && <a href="#" onClick={e => e.preventDefault()}>Forgot password?</a>}
-              </div>
-              <div className={errors.password ? "input-shell invalid" : "input-shell"}>
-                <KeyRound size={18}/>
-                <input id="password" type={showPassword ? "text" : "password"} autoComplete={authMode === "sign_up" ? "new-password" : "current-password"} value={password} onChange={e => { setPassword(e.target.value); setErrors(x => ({...x,password:undefined,confirmPassword:undefined})); setAuthError(""); }} placeholder={authMode === "sign_up" ? "Create a strong password" : "Enter your password"}/>
-                <button className="inline-icon" type="button" onClick={() => setShowPassword(v => !v)} aria-label="Toggle password visibility">{showPassword ? <EyeOff size={18}/> : <Eye size={18}/>}</button>
-              </div>
-              {errors.password && <p className="field-error">{errors.password}</p>}
-              {authMode === "sign_up" && !errors.password && (
-                <p className="password-hint">Use 8+ characters with uppercase, lowercase, number and special character.</p>
-              )}
+              {(authMode === "sign_in" || authMode === "sign_up" || authMode === "change_password") && <>
+                <div className="label-row">
+                  <label className="field-label" htmlFor="password">
+                    {authMode === "change_password" ? "New password" : "Password"}
+                  </label>
+                  {authMode === "sign_in" && (
+                    <button className="text-link-button" type="button" onClick={() => switchAuthMode("forgot_password")}>
+                      Forgot password?
+                    </button>
+                  )}
+                </div>
+                <div className={errors.password ? "input-shell invalid" : "input-shell"}>
+                  <KeyRound size={18}/>
+                  <input
+                    id="password"
+                    type={showPassword ? "text" : "password"}
+                    autoComplete={authMode === "sign_in" ? "current-password" : "new-password"}
+                    value={password}
+                    onChange={e => {
+                      setPassword(e.target.value);
+                      setErrors(x => ({...x,password:undefined,confirmPassword:undefined}));
+                      setAuthError("");
+                    }}
+                    placeholder={authMode === "sign_in" ? "Enter your password" : "Create a strong password"}
+                  />
+                  <button className="inline-icon" type="button" onClick={() => setShowPassword(v => !v)} aria-label="Toggle password visibility">
+                    {showPassword ? <EyeOff size={18}/> : <Eye size={18}/>}
+                  </button>
+                </div>
+                {errors.password && <p className="field-error">{errors.password}</p>}
+                {authMode !== "sign_in" && !errors.password && (
+                  <p className="password-hint">Use 8+ characters with uppercase, lowercase, number and special character.</p>
+                )}
+              </>}
 
-              {authMode === "sign_up" && <>
+              {(authMode === "sign_up" || authMode === "change_password") && <>
                 <label className="field-label" htmlFor="confirmPassword">Confirm password</label>
                 <div className={errors.confirmPassword ? "input-shell invalid" : "input-shell"}>
                   <KeyRound size={18}/>
@@ -369,37 +449,56 @@ export default function App() {
                 {errors.confirmPassword && <p className="field-error">{errors.confirmPassword}</p>}
               </>}
 
-              {authMode === "sign_in" && <div className="login-options-stack">
-                <label className="checkbox-row"><input type="checkbox" checked={remember} onChange={e => setRemember(e.target.checked)}/><span>Remember my email on this browser</span></label>
-                <label className="checkbox-row"><input type="checkbox" checked={trustDevice} onChange={e => setTrustDevice(e.target.checked)}/><span>Trust this device after MFA verification</span></label>
-              </div>}
+              {authMode === "sign_in" && (
+                <div className="login-options-stack">
+                  <label className="checkbox-row">
+                    <input
+                      type="checkbox"
+                      checked={remember}
+                      onChange={e => handleRememberChange(e.target.checked)}
+                    />
+                    <span>Remember my email on this browser</span>
+                  </label>
+                </div>
+              )}
 
               <button className="primary-button" type="submit" disabled={loading}>
                 {loading
-                  ? <><span className="spinner"/>{authMode === "sign_up" ? "Creating account..." : "Signing in..."}</>
-                  : <>{authMode === "sign_up" ? "Create account" : "Sign in securely"}<ArrowRight size={18}/></>}
+                  ? <><span className="spinner"/>{
+                      authMode === "sign_up"
+                        ? "Creating account..."
+                        : authMode === "forgot_password"
+                          ? "Sending reset link..."
+                          : authMode === "change_password"
+                            ? "Updating password..."
+                            : "Signing in..."
+                    }</>
+                  : <>{
+                      authMode === "sign_up"
+                        ? "Create account"
+                        : authMode === "forgot_password"
+                          ? "Send reset link"
+                          : authMode === "change_password"
+                            ? "Update password"
+                            : "Sign in securely"
+                    }<ArrowRight size={18}/></>}
               </button>
-              {authMode === "sign_in" && (
-                <button className="passkey-button" type="button" disabled title="Passkeys are not configured yet"><Fingerprint size={19}/>Passkey sign-in coming later</button>
-              )}
             </form>
 
             {authError && <div className="auth-message auth-message-error" role="alert">{authError}</div>}
             {authSuccess && <div className="auth-message auth-message-success" role="status"><CheckCircle2 size={17}/><span>{authSuccess}</span></div>}
 
-            <button
-              className="auth-switch-button"
-              type="button"
-              onClick={() => switchAuthMode(authMode === "sign_in" ? "sign_up" : "sign_in")}
-            >
-              {authMode === "sign_in" ? "New to NexaCRM? Create an account" : "Already have an account? Sign in"}
-            </button>
+            {authMode === "forgot_password" && (
+              <button className="auth-switch-button" type="button" onClick={() => switchAuthMode("sign_in")}>
+                Back to sign in
+              </button>
+            )}
 
-            <div className="demo-credential-card">
-              <div><ShieldCheck size={16}/><strong>Supabase authentication</strong></div>
-              <span>{authMode === "sign_in" ? "Use an active NexaCRM account created in Supabase Auth." : "Signup creates a Supabase Auth identity and NexaCRM profile."}</span>
-              <small>{authMode === "sign_in" ? "Your organization, role and business model are loaded from protected CRM tables after sign-in." : "An administrator must assign an organization and role before the new account can access CRM data."}</small>
-            </div>
+            {authMode === "change_password" && (
+              <button className="auth-switch-button" type="button" onClick={() => switchAuthMode("sign_in")}>
+                Cancel and return to sign in
+              </button>
+            )}
           </div>
           <footer><span>© 2026 NexaCRM</span><a href="#">Privacy</a><a href="#">Security</a><a href="#">Help</a></footer>
         </section>
@@ -422,11 +521,6 @@ export default function App() {
     </main>
   );
 }
-
-function AccessModelStep({ title, text, icon }: { title: string; text: string; icon: ReactNode }) {
-  return <div className="access-model-step"><span>{icon}</span><div><strong>{title}</strong><small>{text}</small></div></div>;
-}
-
 
 type WorkspaceProps = { dark: boolean; account: AccountConfig; userEmail: string; trustedDevice: boolean; businessModel: BusinessModel; setBusinessModel: (model: BusinessModel) => void; onToggleTheme: () => void; onLogout: () => void };
 
