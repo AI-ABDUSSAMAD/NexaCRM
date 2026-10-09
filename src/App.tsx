@@ -526,6 +526,7 @@ type WorkspaceProps = { dark: boolean; account: AccountConfig; userEmail: string
 
 function CRMWorkspace({ dark, account, userEmail, trustedDevice, businessModel, setBusinessModel, onToggleTheme, onLogout }: WorkspaceProps) {
   const [mobileNav, setMobileNav] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [page, setPage] = useState<PageKey>("dashboard");
   const [toast, setToast] = useState("");
   const [notificationsOpen, setNotificationsOpen] = useState(false);
@@ -567,12 +568,22 @@ function CRMWorkspace({ dark, account, userEmail, trustedDevice, businessModel, 
   const topTitle = isOwner ? "NexaCRM Platform Console" : isCompanyAdmin ? `${account.workspace} CRM Admin` : "My CRM Workspace";
   const topKicker = isOwner ? "Platform owner / multi-tenant overview" : isCompanyAdmin ? `Organization / ${account.workspace} / ${modelMeta.label}` : `User / ${account.workspace} / ${account.role} / ${modelMeta.label}`;
 
-  return <main className={dark ? "dashboard-app dark" : "dashboard-app"}>
-    <aside className={mobileNav ? "dashboard-sidebar open" : "dashboard-sidebar"}>
+  return <main className={`${dark ? "dashboard-app dark" : "dashboard-app"}${sidebarCollapsed ? " sidebar-collapsed" : ""}`}>
+    <aside className={`${mobileNav ? "dashboard-sidebar open" : "dashboard-sidebar"}${sidebarCollapsed ? " collapsed" : ""}`}>
       <div className="dashboard-brand-row">
-        <button className="brand brand-button" onClick={() => navigate("dashboard")}><span className="brand-mark"><Sparkles size={19}/></span><span>NexaCRM</span></button>
+        <button className="brand brand-button" onClick={() => navigate("dashboard")}><span className="brand-mark"><Sparkles size={19}/></span><span className="sidebar-label">NexaCRM</span></button>
         <button className="sidebar-close" onClick={() => setMobileNav(false)}><X size={20}/></button>
       </div>
+      <button
+        className="sidebar-collapse-button"
+        type="button"
+        onClick={() => setSidebarCollapsed(v => !v)}
+        aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+        title={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+      >
+        <Menu size={17}/>
+        <span className="sidebar-label">{sidebarCollapsed ? "Expand" : "Collapse"}</span>
+      </button>
 
       <nav className="dashboard-nav">
         <span className="nav-section">{isOwner ? "Platform" : "Workspace"}</span>
