@@ -26,6 +26,12 @@ export type NexaSignUpResult = {
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+export function validateEmailAddress(email: string): NexaCredentialErrors {
+  const errors: NexaCredentialErrors = validateEmailAddress(email);
+
+  return errors;
+}
+
 export function validateSignInCredentials(
   email: string,
   password: string
@@ -111,8 +117,8 @@ export function getNexaAuthErrorMessage(
   if (/password.*(weak|least|characters|strength)/i.test(message)) {
     return "Password does not meet the required security rules.";
   }
-  if (/rate limit|too many requests/i.test(message)) {
-    return "Too many authentication attempts. Please try again later.";
+  if (/rate limit|too many requests|429/i.test(message)) {
+    return "Too many requests were sent to the authentication service. Please wait before trying again.";
   }
   if (/network|fetch/i.test(message)) {
     return "Unable to reach the authentication service. Check your connection and try again.";
@@ -286,6 +292,60 @@ export async function signUpNexa(
     email: data.user.email ?? normalizedEmail,
     emailConfirmationRequired
   };
+}
+
+export async function requestNexaPasswordReset(email: string) {
+  const normalizedEmail = email.trim().toLowerCase();
+  const validationErrors = validateEmailAddress(normalizedEmail);
+
+  if (Object.keys(validationErrors).length > 0) {
+    throw new Error(firstValidationError(validationErrors));
+  }
+
+  const redirectTo = new URL(import.meta.env.BASE_URL, window.location.origin).toString();
+
+  const { error } = await supabase.auth.resetPasswordForEmail(normalizedEmail, {
+    redirectTo
+  });
+
+  if (error) throw new Error(getNexaAuthErrorMessage(error));
+
+  return normalizedEmail;
+}
+
+export async function updateNexaPassword(
+  password: string,
+  confirmPassword: string
+) {
+  const validationErrors = validateSignUpCredentials(
+    "Password reset",
+    "reset@nexacrm.local",
+    password,
+    confirmPassword
+  );
+
+  const passwordErrors: NexaCredentialErrors = {
+    password: validationErrors.password,
+    confirmPassword: validationErrors.confirmPassword
+  };
+
+  if (passwordErrors.password || passwordErrors.confirmPassword) {
+    throw new Error(firstValidationError(passwordErrors));
+  }
+
+  const { error } = await supabase.auth.updateUser({ password });
+
+  if (error) throw new Error(getNexaAuthErrorMessage(error));
+
+  await supabase.auth.signOut();
+}
+
+export function onNexaPasswordRecovery(callback: () => void) {
+  const { data } = supabase.auth.onAuthStateChange((event) => {
+    if (event === "PASSWORD_RECOVERY") callback();
+  });
+
+  return () => data.subscription.unsubscribe();
 }
 
 export async function restoreNexaSession() {
