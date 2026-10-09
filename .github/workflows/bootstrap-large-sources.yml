@@ -1,4 +1,5 @@
 name: Bootstrap large sources
+# Re-run bootstrap after repository initialization
 
 on:
   push:
