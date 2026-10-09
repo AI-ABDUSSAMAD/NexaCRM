@@ -1,0 +1,74 @@
+name: Bootstrap large sources
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".upload-parts/**"
+      - ".github/workflows/bootstrap-large-sources.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  reconstruct:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Reconstruct large source files
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat .upload-parts/large-sources.part*.b64 > /tmp/nexacrm-large-sources.b64
+          base64 --decode /tmp/nexacrm-large-sources.b64 > /tmp/nexacrm-large-sources.tar.gz
+          echo "0eb5e93582b1170a922662f18d5b62eb75ac25952bb0b57936d3ba93fa0e7725  /tmp/nexacrm-large-sources.tar.gz" | sha256sum -c -
+          tar -xzf /tmp/nexacrm-large-sources.tar.gz
+          echo "71752f1812c5f9d546484bd8dbb7c647aec0cb84bcd88aaa3f70d043d7f6574d  src/App.tsx" | sha256sum -c -
+          echo "ec94afbd5c7bf0fb67d3d5880f386fbd9ca0445fc4aee60eb4e415c3c3f7a8e0  src/styles.css" | sha256sum -c -
+
+      - name: Install CI workflow and clean staging files
+        shell: bash
+        run: |
+          mkdir -p .github/workflows
+          cat > .github/workflows/ci.yml <<'YAML'
+          name: CI
+
+          on:
+            push:
+              branches: [main]
+            pull_request:
+              branches: [main]
+
+          jobs:
+            build:
+              runs-on: ubuntu-latest
+              steps:
+                - name: Checkout
+                  uses: actions/checkout@v4
+
+                - name: Setup Node.js
+                  uses: actions/setup-node@v4
+                  with:
+                    node-version: 20
+                    cache: npm
+
+                - name: Install dependencies
+                  run: npm install
+
+                - name: Build
+                  run: npm run build
+          YAML
+          rm -rf .upload-parts
+
+      - name: Commit finalized sources
+        shell: bash
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "chore: finalize NexaCRM source upload"
+          git push origin HEAD:main

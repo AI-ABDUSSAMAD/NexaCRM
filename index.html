@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#0b1020" />
+    <meta name="description" content="Modern CRM login interface." />
+    <title>NexaCRM — Secure Sign In</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  
+    <script>
+      window.addEventListener("load", function () {
+        window.setTimeout(function () {
+          var root = document.getElementById("root");
+          if (root && root.innerHTML.trim() === "") {
+            root.innerHTML =
+              '<main style="min-height:100vh;display:grid;place-items:center;padding:24px;background:#0b1020;color:#fff;font-family:system-ui,sans-serif">' +
+              '<section style="max-width:700px;padding:28px;border-radius:20px;background:#121a2b;border:1px solid rgba(255,255,255,.12)">' +
+              '<h1 style="margin-top:0">NexaCRM did not start</h1>' +
+              '<p style="color:#aeb8cc;line-height:1.6">Open the VS Code terminal and browser console. Then run a clean install using the commands in README.md.</p>' +
+              '</section></main>';
+          }
+        }, 2500);
+      });
+    </script>
+
+  </body>
+</html>
