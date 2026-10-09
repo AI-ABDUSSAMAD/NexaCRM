@@ -1,4 +1,4 @@
-import { FormEvent, ReactNode, useMemo, useState } from "react";
+import { FormEvent, ReactNode, useEffect, useMemo, useState } from "react";
 import {
   Activity, ArrowRight, BadgeCheck, BarChart3, Bell, BriefcaseBusiness, Building2, CalendarDays,
   CheckCircle2, CheckSquare2, ChevronDown, CircleDollarSign, Clock3, Download, Eye, EyeOff,
@@ -6,6 +6,7 @@ import {
   LockKeyhole, LogOut, Mail, Menu, MoreHorizontal, Moon, Plus, RefreshCw, Search, Settings, Shield, ShieldCheck,
   Sparkles, Sun, Target, TrendingUp, UserCog, UserPlus, UsersRound, X
 } from "lucide-react";
+import { restoreNexaSession, signInNexa, signOutNexa } from "./lib/auth";
 
 type Errors = { email?: string; password?: string };
 type PageKey = "dashboard" | "leads" | "contacts" | "companies" | "deals" | "tasks";
@@ -82,21 +83,42 @@ export default function App() {
   const [showPassword, setShowPassword] = useState(false);
   const [remember, setRemember] = useState(true);
   const [trustDevice, setTrustDevice] = useState(false);
-  const [email, setEmail] = useState(account.email);
-  const [password, setPassword] = useState(account.password);
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [errors, setErrors] = useState<Errors>({});
   const [loading, setLoading] = useState(false);
+  const [authError, setAuthError] = useState("");
   const [mfaOpen, setMfaOpen] = useState(false);
   const [otp, setOtp] = useState("");
   const [signedIn, setSignedIn] = useState(false);
 
   const otpValid = useMemo(() => /^\d{6}$/.test(otp), [otp]);
 
+  useEffect(() => {
+    let active = true;
+
+    restoreNexaSession()
+      .then(context => {
+        if (!active || !context) return;
+        setEmail(context.email);
+        setAccountType(context.accountType);
+        setBusinessModel(context.businessModel);
+        setSignedIn(true);
+      })
+      .catch(error => {
+        console.error("Unable to restore Supabase session:", error);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
   function chooseAccount(next: AccountType) {
     const nextAccount = ACCOUNT_CONFIG[next];
     setAccountType(next);
-    setEmail(nextAccount.email);
-    setPassword(nextAccount.password);
+    setEmail("");
+    setPassword("");
     setErrors({});
     setOtp("");
   }
@@ -111,14 +133,25 @@ export default function App() {
     return Object.keys(next).length === 0;
   }
 
-  function submit(event: FormEvent) {
+  async function submit(event: FormEvent) {
     event.preventDefault();
     if (!validate()) return;
+
     setLoading(true);
-    window.setTimeout(() => {
+    setAuthError("");
+
+    try {
+      const context = await signInNexa(email.trim(), password);
+      setEmail(context.email);
+      setAccountType(context.accountType);
+      setBusinessModel(context.businessModel);
+      setPassword("");
+      setSignedIn(true);
+    } catch (error) {
+      setAuthError(error instanceof Error ? error.message : "Unable to sign in to NexaCRM.");
+    } finally {
       setLoading(false);
-      setMfaOpen(true);
-    }, 650);
+    }
   }
 
   if (signedIn) {
@@ -131,7 +164,7 @@ export default function App() {
         businessModel={businessModel}
         setBusinessModel={setBusinessModel}
         onToggleTheme={() => setDark(v => !v)}
-        onLogout={() => { setSignedIn(false); setOtp(""); }}
+        onLogout={() => { void signOutNexa().finally(() => { setSignedIn(false); setOtp(""); setPassword(""); }); }}
       />
     );
   }
@@ -221,15 +254,15 @@ export default function App() {
                 <label className="checkbox-row"><input type="checkbox" checked={trustDevice} onChange={e => setTrustDevice(e.target.checked)}/><span>Trust this device after MFA verification</span></label>
               </div>
 
-              <button className="primary-button" type="submit" disabled={loading}>{loading ? <><span className="spinner"/>Verifying account...</> : <>Continue as {account.shortLabel}<ArrowRight size={18}/></>}</button>
-              <button className="passkey-button" type="button"><Fingerprint size={19}/>Sign in with a passkey</button>
+              <button className="primary-button" type="submit" disabled={loading}>{loading ? <><span className="spinner"/>Signing in...</> : <>Sign in securely<ArrowRight size={18}/></>}</button>
+              <button className="passkey-button" type="button" disabled title="Passkeys are not configured yet"><Fingerprint size={19}/>Passkey sign-in coming later</button>
             </form>
 
+            {authError && <p className="field-error">{authError}</p>}
             <div className="demo-credential-card">
-              <div><ShieldCheck size={16}/><strong>Demo account</strong></div>
-              <span>Email: <code>{account.email}</code></span>
-              <span>Password: <code>{account.password}</code></span>
-              <small>Frontend simulation only. Production credentials must be verified by the backend.</small>
+              <div><ShieldCheck size={16}/><strong>Supabase authentication</strong></div>
+              <span>Use an active NexaCRM account created in Supabase Auth.</span>
+              <small>Your organization, role and business model are loaded from protected CRM tables after sign-in.</small>
             </div>
           </div>
           <footer><span>© 2026 NexaCRM</span><a href="#">Privacy</a><a href="#">Security</a><a href="#">Help</a></footer>
@@ -360,7 +393,7 @@ function CRMWorkspace({ dark, account, userEmail, trustedDevice, businessModel, 
           </div>
           <div className="topbar-popover-wrap">
             <button className="topbar-profile-button" onClick={() => { setProfileOpen(v=>!v); setNotificationsOpen(false); }}><span>{account.initials}</span><div><strong>{displayName}</strong><small>{account.shortLabel}</small></div><ChevronDown size={15}/></button>
-            {profileOpen && <div className="topbar-popover profile-popover"><div className="profile-popover-head"><span className="profile-avatar large">{account.initials}</span><div><strong>{displayName}</strong><span>{userEmail}</span><small>{isOwner ? "NexaCRM Platform" : account.workspace}</small></div></div><div className="profile-popover-row"><UserCog size={16}/><span>Role</span><strong>{account.role}</strong></div><div className="profile-popover-row"><ShieldCheck size={16}/><span>MFA</span><strong>Verified</strong></div><div className="profile-popover-row"><Laptop size={16}/><span>Device</span><strong>{trustedDevice ? "Trusted" : "Current session"}</strong></div><button className="profile-logout" onClick={onLogout}><LogOut size={16}/>Log out</button></div>}
+            {profileOpen && <div className="topbar-popover profile-popover"><div className="profile-popover-head"><span className="profile-avatar large">{account.initials}</span><div><strong>{displayName}</strong><span>{userEmail}</span><small>{isOwner ? "NexaCRM Platform" : account.workspace}</small></div></div><div className="profile-popover-row"><UserCog size={16}/><span>Role</span><strong>{account.role}</strong></div><div className="profile-popover-row"><ShieldCheck size={16}/><span>Auth</span><strong>Supabase session</strong></div><div className="profile-popover-row"><Laptop size={16}/><span>Device</span><strong>{trustedDevice ? "Trusted" : "Current session"}</strong></div><button className="profile-logout" onClick={onLogout}><LogOut size={16}/>Log out</button></div>}
           </div>
           {!isOwner && <button className="add-button" onClick={() => notify(isUser ? "Normal users can create records only where their granted permission allows it." : "Create form is frontend-only in this demo.")}><Plus size={18}/>{isUser ? "New activity" : "New lead"}</button>}
         </div>
