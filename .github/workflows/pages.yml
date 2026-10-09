@@ -18,7 +18,7 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-            - name: Checkout
+      - name: Checkout
         uses: actions/checkout@v7
       
       - name: Setup Node.js
@@ -36,14 +36,14 @@ jobs:
         run: npm run build -- --base=/NexaCRM/
 
       - name: Configure Pages
-  uses: actions/configure-pages@v6
-  with:
-    enablement: true
+        uses: actions/configure-pages@v6
+        with:
+          enablement: true
 
-- name: Upload Pages artifact
-  uses: actions/upload-pages-artifact@v5
-  with:
-    path: ./dist
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v5
+        with:
+            path: ./dist
 
   deploy:
     environment:
@@ -53,5 +53,5 @@ jobs:
     needs: build
     steps:
      - name: Deploy to GitHub Pages
-  id: deployment
-  uses: actions/deploy-pages@v5
+       id: deployment
+       uses: actions/deploy-pages@v5
