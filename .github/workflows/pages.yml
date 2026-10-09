@@ -27,9 +27,12 @@ jobs:
           node-version: 20
 
       - name: Install dependencies
-        run: npm install
+        run: npm ci
 
       - name: Build for GitHub Pages
+        env:
+          VITE_SUPABASE_URL: https://tzuzhjtebqxmfwvocejq.supabase.co
+          VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_biZ4tpxz47XWWX321bnSKA_07wqB7nj
         run: npm run build -- --base=/NexaCRM/
 
       - name: Configure Pages
