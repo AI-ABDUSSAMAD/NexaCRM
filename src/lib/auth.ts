@@ -27,7 +27,14 @@ export type NexaSignUpResult = {
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export function validateEmailAddress(email: string): NexaCredentialErrors {
-  const errors: NexaCredentialErrors = validateEmailAddress(email);
+  const errors: NexaCredentialErrors = {};
+  const normalizedEmail = email.trim();
+
+  if (!normalizedEmail) {
+    errors.email = "Email address is required.";
+  } else if (normalizedEmail.length > 254 || !emailPattern.test(normalizedEmail)) {
+    errors.email = "Enter a valid email address.";
+  }
 
   return errors;
 }
