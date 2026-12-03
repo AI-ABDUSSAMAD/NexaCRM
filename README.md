@@ -50,16 +50,34 @@ Core rule: **Person is fundamental. Company is optional. A Deal can belong to a 
 
 For all accounts, MFA accepts any 6 digits in this frontend-only demo.
 
+## Configure Supabase
+
+This frontend requires a Supabase project. Before starting the app:
+
+1. Copy the example environment file:
+   ```powershell
+   Copy-Item .env.example .env
+   ```
+2. Open `.env` and replace the placeholders with your Supabase project URL and publishable key. These are available in your Supabase project's API settings.
+3. Keep `.env` local; do not commit real credentials or service-role keys.
+
+Required variables:
+
+- `VITE_SUPABASE_URL`
+- `VITE_SUPABASE_PUBLISHABLE_KEY`
+
 ## Run on Windows / VS Code
 
 ```powershell
+Copy-Item .env.example .env -ErrorAction SilentlyContinue
+# Edit .env and add your real Supabase URL and publishable key before starting.
 Remove-Item -Recurse -Force node_modules -ErrorAction SilentlyContinue
 Remove-Item package-lock.json -ErrorAction SilentlyContinue
 npm install
 npm run dev
 ```
 
-Open the exact URL printed by Vite, normally `http://localhost:5173/`.
+Open the exact URL printed by Vite. This repository configures Vite's base path as `/NexaCRM/`, so the local address is normally `http://localhost:5173/NexaCRM/`.
 
 ## Important backend requirement
 
